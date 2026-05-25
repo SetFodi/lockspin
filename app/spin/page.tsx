@@ -705,7 +705,7 @@ function QueueSizeSelect({
   };
 
   return (
-    <div className="w-full rounded-2xl border border-white/8 bg-black/20 p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] sm:w-[25rem]">
+    <div className="w-full rounded-2xl border border-white/8 bg-black/20 p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] sm:w-[29rem]">
       <div className="mb-2 flex items-center justify-between gap-3 px-1">
         <span className="text-[10px] uppercase tracking-[0.28em] text-gold-300/80">
           Queue Size
@@ -725,6 +725,7 @@ function QueueSizeSelect({
               onClick={() => onChange(option.value)}
               className={cn(
                 "relative h-9 min-w-0 flex-1 rounded-lg px-2 text-xs font-semibold transition-colors",
+                option.value === "custom" && "flex-[1.45]",
                 active
                   ? "text-gold-50"
                   : "text-white/55 hover:bg-white/[0.05] hover:text-white/90"
