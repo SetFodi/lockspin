@@ -30,42 +30,48 @@ export function HeroSection({
 }) {
   return (
     <section className="relative flex min-h-screen items-center overflow-hidden bg-noir-950 px-4 pb-16 pt-28 sm:px-6 lg:px-8">
-      {Object.values(LANDING_THEMES).map((layer) => (
-        <motion.div
-          key={layer.id}
-          initial={false}
-          animate={{
-            opacity: themeReady && layer.id === theme.id ? 1 : 0,
-            scale: layer.id === theme.id ? 1.08 : 1.03,
-          }}
-          transition={{
-            opacity: { duration: 1.2, ease: [0.22, 1, 0.36, 1] },
-            scale: { duration: 18, ease: "linear" },
-          }}
-          className="absolute inset-0 will-change-transform"
-          style={{
-            opacity: themeReady && layer.id === theme.id ? 1 : 0,
-            zIndex: themeReady && layer.id === theme.id ? 1 : 0,
-          }}
-        >
-          <div
-            className="absolute inset-0 bg-cover bg-center"
-            style={{ backgroundImage: `url(${layer.backgroundImage})` }}
-          />
-          <video
-            aria-hidden="true"
-            className="absolute inset-0 h-full w-full object-cover"
-            autoPlay
-            muted
-            loop
-            playsInline
-            preload="auto"
-            poster={layer.backgroundImage}
+      {Object.values(LANDING_THEMES).map((layer) => {
+        const active = themeReady && layer.id === theme.id;
+
+        return (
+          <motion.div
+            key={layer.id}
+            initial={false}
+            animate={{
+              opacity: active ? 1 : 0,
+              scale: active ? 1.08 : 1.03,
+            }}
+            transition={{
+              opacity: { duration: 1.2, ease: [0.22, 1, 0.36, 1] },
+              scale: { duration: 18, ease: "linear" },
+            }}
+            className="absolute inset-0 will-change-transform"
+            style={{
+              opacity: active ? 1 : 0,
+              zIndex: active ? 1 : 0,
+            }}
           >
-            <source src={layer.backgroundVideo} type="video/mp4" />
-          </video>
-        </motion.div>
-      ))}
+            <div
+              className="absolute inset-0 bg-cover bg-center"
+              style={{ backgroundImage: `url(${layer.backgroundImage})` }}
+            />
+            {active && (
+              <video
+                aria-hidden="true"
+                className="absolute inset-0 h-full w-full object-cover"
+                autoPlay
+                muted
+                loop
+                playsInline
+                preload="auto"
+                poster={layer.backgroundImage}
+              >
+                <source src={layer.backgroundVideo} type="video/mp4" />
+              </video>
+            )}
+          </motion.div>
+        );
+      })}
       {Object.values(LANDING_THEMES).map((layer) => (
         <motion.div
           key={`${layer.id}-overlay`}

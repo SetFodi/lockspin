@@ -37,3 +37,7 @@ Thumbs.db
 *.local
 *.tmp
 *.temp
+
+# Source-quality video masters kept locally; optimized .web.mp4 files are deployed
+public/hidden-king.mp4
+public/arch-mother.mp4

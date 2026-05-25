@@ -25,7 +25,7 @@ export const LANDING_THEMES: Record<LandingThemeId, LandingTheme> = {
     modeName: "Hidden King",
     oppositeName: "Arch Mother",
     backgroundImage: "/backgrounds/hidden-king.png",
-    backgroundVideo: "/hidden-king.mp4",
+    backgroundVideo: "/hidden-king.web.mp4",
     overlay:
       "linear-gradient(90deg, rgba(5,4,3,0.95) 0%, rgba(14,8,5,0.76) 36%, rgba(40,18,8,0.42) 68%, rgba(5,4,3,0.76) 100%)",
     primary: "#e8b94c",
@@ -44,7 +44,7 @@ export const LANDING_THEMES: Record<LandingThemeId, LandingTheme> = {
     modeName: "Arch Mother",
     oppositeName: "Hidden King",
     backgroundImage: "/backgrounds/arch-mother.png",
-    backgroundVideo: "/arch-mother.mp4",
+    backgroundVideo: "/arch-mother.web.mp4",
     overlay:
       "linear-gradient(90deg, rgba(3,12,30,0.92) 0%, rgba(4,24,52,0.68) 42%, rgba(93,186,255,0.18) 72%, rgba(2,9,22,0.56) 100%)",
     primary: "#9be9ff",
