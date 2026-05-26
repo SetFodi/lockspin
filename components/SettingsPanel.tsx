@@ -1,9 +1,11 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { BUILD_MODES } from "@/data/buildModes";
 import { LANES } from "@/data/lanes";
 import type { Settings, ThemeId } from "@/lib/storage";
+import { isMuted as readMuted, setMuted as writeMuted } from "@/lib/fx";
 
 const THEMES: { id: ThemeId; label: string; swatch: string }[] = [
   { id: "midnight", label: "Midnight", swatch: "from-indigo-600 to-blue-900" },
@@ -20,6 +22,15 @@ export function SettingsPanel({
 }) {
   const update = <K extends keyof Settings>(key: K, value: Settings[K]) =>
     onChangeAction({ ...settings, [key]: value });
+
+  const [muted, setMutedState] = useState(false);
+  useEffect(() => {
+    setMutedState(readMuted());
+  }, []);
+  const toggleMute = (v: boolean) => {
+    setMutedState(!v);
+    writeMuted(!v);
+  };
 
   const togglePool = (key: "buildPool" | "lanePool", id: string) => {
     const current = settings[key];
@@ -51,6 +62,9 @@ export function SettingsPanel({
             onChange={(v) => update("publicBuildMax", v as 10 | 20)}
             format={(v) => `1–${v}`}
           />
+        </Row>
+        <Row label="Sound effects" sub="Lock & reveal sounds on every spin.">
+          <Toggle checked={!muted} onChange={toggleMute} />
         </Row>
       </Section>
 

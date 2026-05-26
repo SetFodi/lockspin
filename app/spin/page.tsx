@@ -49,6 +49,7 @@ import {
 } from "@/lib/storage";
 import { cn, uid } from "@/lib/utils";
 import { decodeParamsToResult } from "@/lib/share";
+import { celebrateLineup, sfxReveal } from "@/lib/fx";
 
 const SPIN_DURATION_MS = 2700;
 const MIN_QUEUE_SIZE = 5;
@@ -198,6 +199,14 @@ export default function HomePage() {
     window.setTimeout(() => {
       setSpinning(false);
       if (finalResult.hero) lastHeroIdRef.current = finalResult.hero.id;
+      // Fire the reveal effects on the next paint so the result card is mounted
+      window.requestAnimationFrame(() => {
+        sfxReveal();
+        // Only confetti for the big modes — feels overdone for plain build/lane
+        if (finalResult.kind === "challenge" || finalResult.kind === "hero") {
+          celebrateLineup();
+        }
+      });
     }, SPIN_DURATION_MS);
   };
 
