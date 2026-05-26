@@ -1,161 +1,204 @@
-import {
-  PRIORITY_WEIGHTS,
-  type Hero,
-  type Priority,
-  type QueueLineupHero,
-  type QueuePriority,
-} from "@/data/types";
+import type { Hero, QueueLineupHero, QueuePriority } from "@/data/types";
 
-export type WeightedHero = { hero: Hero; priority: Priority };
+/* ────────────────────────── seeded RNG ────────────────────────── */
 
-/**
- * Pick a hero from a weighted pool. Normal=1, Priority=2, Double=4.
- * Optionally exclude an `avoidId` (e.g., the previous spin) — if avoiding
- * would empty the pool, the avoidance is ignored.
- */
-export function pickWeightedHero(
-  pool: WeightedHero[],
-  opts: { avoidId?: string; weighted?: boolean } = {}
-): Hero | null {
-  if (pool.length === 0) return null;
-
-  let candidates = pool;
-  if (opts.avoidId && pool.length > 1) {
-    const filtered = pool.filter((p) => p.hero.id !== opts.avoidId);
-    if (filtered.length > 0) candidates = filtered;
-  }
-
-  if (opts.weighted === false) {
-    return candidates[Math.floor(Math.random() * candidates.length)].hero;
-  }
-
-  const total = candidates.reduce(
-    (sum, p) => sum + PRIORITY_WEIGHTS[p.priority],
-    0
-  );
-  let roll = Math.random() * total;
-  for (const entry of candidates) {
-    roll -= PRIORITY_WEIGHTS[entry.priority];
-    if (roll <= 0) return entry.hero;
-  }
-  return candidates[candidates.length - 1].hero;
+/** Tiny mulberry32 PRNG so daily/shared spins are deterministic. */
+function mulberry32(seed: number): () => number {
+  let t = seed >>> 0;
+  return function () {
+    t = (t + 0x6d2b79f5) >>> 0;
+    let r = Math.imul(t ^ (t >>> 15), 1 | t);
+    r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r;
+    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
-export function pickWeightedHeroes(
-  pool: WeightedHero[],
-  count: number,
-  opts: { avoidId?: string; weighted?: boolean } = {}
-): WeightedHero[] {
-  if (pool.length === 0 || count <= 0) return [];
-
-  let candidates = [...pool];
-  if (opts.avoidId && pool.length > count) {
-    const filtered = candidates.filter((p) => p.hero.id !== opts.avoidId);
-    if (filtered.length >= count) candidates = filtered;
+function stringToSeed(s: string): number {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
   }
-
-  const picks: WeightedHero[] = [];
-  const targetCount = Math.min(count, candidates.length);
-
-  while (picks.length < targetCount && candidates.length > 0) {
-    const index =
-      opts.weighted === false
-        ? Math.floor(Math.random() * candidates.length)
-        : pickWeightedIndex(candidates);
-    const [picked] = candidates.splice(index, 1);
-    picks.push(picked);
-  }
-
-  return picks;
+  return h >>> 0;
 }
 
-export function pickHeroes(
-  pool: Hero[],
-  count: number,
-  opts: { avoidId?: string } = {}
-): Hero[] {
-  if (pool.length === 0 || count <= 0) return [];
+export type Rand = () => number;
 
-  let candidates = [...pool];
-  if (opts.avoidId && pool.length > count) {
-    const filtered = candidates.filter((hero) => hero.id !== opts.avoidId);
-    if (filtered.length >= count) candidates = filtered;
+/** Default to Math.random unless given a seed. */
+export function rngFromSeed(seed?: string | null): Rand {
+  if (!seed) return Math.random;
+  return mulberry32(stringToSeed(seed));
+}
+
+/* ────────────────────────── primitives ────────────────────────── */
+
+export function pickOne<T>(arr: T[], rand: Rand = Math.random): T {
+  return arr[Math.floor(rand() * arr.length)];
+}
+
+export function shuffle<T>(arr: T[], rand: Rand = Math.random): T[] {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
   }
-
-  return shuffle(candidates).slice(0, Math.min(count, candidates.length));
+  return copy;
 }
 
-export function pickQueueLineup(
-  pool: Hero[],
-  opts: { count?: number; avoidId?: string } = {}
-): QueueLineupHero[] {
-  const count = opts.count ?? 5;
-  const picks = pickHeroes(pool, count, opts);
-  if (picks.length === 0) return [];
-
-  const doubleCount = pickWeightedCount(
-    1,
-    Math.min(4, picks.length),
-    [44, 30, 18, 8]
-  );
-
-  const indexes = shuffle(picks.map((_, i) => i));
-  const doubleIndexes = new Set(indexes.slice(0, doubleCount));
-
-  const lineup = picks.map<QueueLineupHero>((entry, index) => ({
-    hero: entry,
-    queuePriority: doubleIndexes.has(index)
-      ? "double"
-      : Math.random() < 0.4
-      ? "priority"
-      : "selected",
-  }));
-
-  return lineup.sort((a, b) => {
-    const rank: Record<QueuePriority, number> = {
-      double: 0,
-      priority: 1,
-      selected: 2,
-    };
-    return rank[a.queuePriority] - rank[b.queuePriority];
-  });
+export function pickRandomBuildNumber(min = 1, max = 10, rand: Rand = Math.random) {
+  return Math.floor(rand() * (max - min + 1)) + min;
 }
 
-function pickWeightedIndex(pool: WeightedHero[]): number {
-  const total = pool.reduce((sum, p) => sum + PRIORITY_WEIGHTS[p.priority], 0);
-  let roll = Math.random() * total;
-  for (let i = 0; i < pool.length; i += 1) {
-    roll -= PRIORITY_WEIGHTS[pool[i].priority];
-    if (roll <= 0) return i;
-  }
-  return pool.length - 1;
-}
-
-function pickWeightedCount(min: number, max: number, weights: number[]): number {
+function pickWeightedCount(
+  min: number,
+  max: number,
+  weights: number[],
+  rand: Rand = Math.random
+): number {
   const values = Array.from({ length: max - min + 1 }, (_, i) => min + i);
-  const scopedWeights = values.map((_, i) => weights[i] ?? weights[weights.length - 1] ?? 1);
-  const total = scopedWeights.reduce((sum, weight) => sum + weight, 0);
-  let roll = Math.random() * total;
+  const scoped = values.map(
+    (_, i) => weights[i] ?? weights[weights.length - 1] ?? 1
+  );
+  const total = scoped.reduce((sum, w) => sum + w, 0);
+  let roll = rand() * total;
   for (let i = 0; i < values.length; i += 1) {
-    roll -= scopedWeights[i];
+    roll -= scoped[i];
     if (roll <= 0) return values[i];
   }
   return values[values.length - 1];
 }
 
-export function pickOne<T>(arr: T[]): T {
-  return arr[Math.floor(Math.random() * arr.length)];
-}
+/* ────────────────────────── hero picking ────────────────────────── */
 
-export function pickRandomBuildNumber(min = 1, max = 10) {
-  return Math.floor(Math.random() * (max - min + 1)) + min;
-}
+export function pickHeroes(
+  pool: Hero[],
+  count: number,
+  opts: { avoidId?: string; exclude?: Set<string>; rand?: Rand } = {}
+): Hero[] {
+  const rand = opts.rand ?? Math.random;
+  if (pool.length === 0 || count <= 0) return [];
 
-export function shuffle<T>(arr: T[]): T[] {
-  const copy = [...arr];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
+  let candidates = opts.exclude
+    ? pool.filter((h) => !opts.exclude!.has(h.id))
+    : [...pool];
+
+  if (opts.avoidId && candidates.length > count) {
+    const filtered = candidates.filter((hero) => hero.id !== opts.avoidId);
+    if (filtered.length >= count) candidates = filtered;
   }
-  return copy;
+
+  return shuffle(candidates, rand).slice(0, Math.min(count, candidates.length));
+}
+
+export function pickQueueLineup(
+  pool: Hero[],
+  opts: {
+    count?: number;
+    avoidId?: string;
+    rand?: Rand;
+    /** Fixed picks already in the lineup that should be preserved. */
+    locked?: QueueLineupHero[];
+  } = {}
+): QueueLineupHero[] {
+  const rand = opts.rand ?? Math.random;
+  const count = opts.count ?? 5;
+  const locked = opts.locked ?? [];
+
+  const lockedIds = new Set(locked.map((l) => l.hero.id));
+  const remainingCount = Math.max(0, count - locked.length);
+
+  const fresh = pickHeroes(pool, remainingCount, {
+    avoidId: opts.avoidId,
+    exclude: lockedIds,
+    rand,
+  });
+
+  if (locked.length === 0 && fresh.length === 0) return [];
+
+  // Decide how many "double"s exist among the *fresh* picks. Locked picks
+  // keep whatever queuePriority they already have.
+  const lockedDoubleCount = locked.filter(
+    (p) => p.queuePriority === "double"
+  ).length;
+  const totalTarget = locked.length + fresh.length;
+  // 1–4 "double" picks total. Subtract however many locked already are.
+  const targetDouble = pickWeightedCount(
+    1,
+    Math.min(4, totalTarget),
+    [44, 30, 18, 8],
+    rand
+  );
+  const freshDoubleCount = Math.max(0, targetDouble - lockedDoubleCount);
+
+  const indexes = shuffle(
+    fresh.map((_, i) => i),
+    rand
+  );
+  const doubleIndexes = new Set(indexes.slice(0, freshDoubleCount));
+
+  const freshLineup: QueueLineupHero[] = fresh.map((hero, index) => ({
+    hero,
+    queuePriority: doubleIndexes.has(index)
+      ? "double"
+      : rand() < 0.4
+      ? "priority"
+      : "selected",
+  }));
+
+  return sortLineupByPriority([...locked, ...freshLineup]);
+}
+
+/**
+ * Hero Wheel lineup: always 1 "main" hero (2x priority) + N alternatives at
+ * 1x priority. Used by the Hero Wheel mode where the user just wants a
+ * featured pick plus a few backups.
+ */
+export function pickHeroWheelLineup(
+  pool: Hero[],
+  opts: {
+    altCount?: number;
+    avoidId?: string;
+    rand?: Rand;
+    /** Slots to preserve, each at its existing priority. */
+    locked?: QueueLineupHero[];
+  } = {}
+): QueueLineupHero[] {
+  const rand = opts.rand ?? Math.random;
+  const altCount = opts.altCount ?? 3;
+  const totalCount = 1 + altCount;
+  const locked = opts.locked ?? [];
+
+  const lockedIds = new Set(locked.map((l) => l.hero.id));
+  const remainingCount = Math.max(0, totalCount - locked.length);
+
+  const fresh = pickHeroes(pool, remainingCount, {
+    avoidId: opts.avoidId,
+    exclude: lockedIds,
+    rand,
+  });
+
+  const hasLockedMain = locked.some((p) => p.queuePriority === "double");
+
+  // Compose: ensure exactly one "double" main + rest "priority"
+  const combined: QueueLineupHero[] = [...locked];
+  for (const hero of fresh) {
+    const isMain = !hasLockedMain && !combined.some((p) => p.queuePriority === "double");
+    combined.push({
+      hero,
+      queuePriority: isMain ? "double" : "priority",
+    });
+  }
+
+  return sortLineupByPriority(combined);
+}
+
+function sortLineupByPriority(lineup: QueueLineupHero[]): QueueLineupHero[] {
+  const rank: Record<QueuePriority, number> = {
+    double: 0,
+    priority: 1,
+    selected: 2,
+  };
+  return [...lineup].sort(
+    (a, b) => rank[a.queuePriority] - rank[b.queuePriority]
+  );
 }

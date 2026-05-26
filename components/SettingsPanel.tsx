@@ -13,13 +13,13 @@ const THEMES: { id: ThemeId; label: string; swatch: string }[] = [
 
 export function SettingsPanel({
   settings,
-  onChange,
+  onChangeAction,
 }: {
   settings: Settings;
-  onChange: (next: Settings) => void;
+  onChangeAction: (next: Settings) => void;
 }) {
   const update = <K extends keyof Settings>(key: K, value: Settings[K]) =>
-    onChange({ ...settings, [key]: value });
+    onChangeAction({ ...settings, [key]: value });
 
   const togglePool = (key: "buildPool" | "lanePool", id: string) => {
     const current = settings[key];
@@ -39,6 +39,17 @@ export function SettingsPanel({
           <Toggle
             checked={settings.avoidLast}
             onChange={(v) => update("avoidLast", v)}
+          />
+        </Row>
+        <Row
+          label="Public Build # range"
+          sub="Max number drawn for the in-game public build index."
+        >
+          <SegmentToggle
+            options={[10, 20]}
+            value={settings.publicBuildMax ?? 10}
+            onChange={(v) => update("publicBuildMax", v as 10 | 20)}
+            format={(v) => `1–${v}`}
           />
         </Row>
       </Section>
@@ -173,6 +184,40 @@ function Row({
         {sub && <div className="text-[11px] text-white/45">{sub}</div>}
       </div>
       {children}
+    </div>
+  );
+}
+
+function SegmentToggle<T extends string | number>({
+  options,
+  value,
+  onChange,
+  format,
+}: {
+  options: readonly T[];
+  value: T;
+  onChange: (v: T) => void;
+  format?: (v: T) => string;
+}) {
+  return (
+    <div className="inline-flex overflow-hidden rounded-lg border border-white/10 bg-white/[0.03]">
+      {options.map((opt) => {
+        const active = opt === value;
+        return (
+          <button
+            key={String(opt)}
+            onClick={() => onChange(opt)}
+            className={cn(
+              "px-2.5 py-1 text-[11px] font-semibold transition-colors",
+              active
+                ? "bg-gold-400/25 text-gold-100"
+                : "text-white/55 hover:bg-white/[0.05] hover:text-white/85"
+            )}
+          >
+            {format ? format(opt) : String(opt)}
+          </button>
+        );
+      })}
     </div>
   );
 }

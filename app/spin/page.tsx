@@ -3,17 +3,29 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Sparkles, Disc3, Swords, Crosshair, Minus, Plus } from "lucide-react";
+import {
+  Sparkles,
+  Disc3,
+  Swords,
+  Crosshair,
+  Minus,
+  Plus,
+  AlertTriangle,
+} from "lucide-react";
 
 import { Logo } from "@/components/Logo";
 import { ModeTabs, type Mode } from "@/components/ModeTabs";
 import { HeroWheel } from "@/components/HeroWheel";
+import { HeroPortrait } from "@/components/HeroPortrait";
 import { HeroGrid } from "@/components/HeroGrid";
 import { ResultCard, formatResultText } from "@/components/ResultCard";
 import { Reel } from "@/components/Reel";
 import { SpinButton } from "@/components/SpinButton";
 import { SettingsPanel } from "@/components/SettingsPanel";
 import { RecentResults } from "@/components/RecentResults";
+import { DailyChallengePanel } from "@/components/DailyChallengePanel";
+import { HistoryModal } from "@/components/HistoryModal";
+import { PatchesModal } from "@/components/PatchesModal";
 
 import { HEROES } from "@/data/heroes";
 import { BUILD_MODES } from "@/data/buildModes";
@@ -21,8 +33,8 @@ import { LANES } from "@/data/lanes";
 import { type SpinResult } from "@/data/types";
 
 import {
+  pickHeroWheelLineup,
   pickQueueLineup,
-  pickHeroes,
   pickOne,
   pickRandomBuildNumber,
 } from "@/lib/random";
@@ -36,6 +48,7 @@ import {
   type Settings,
 } from "@/lib/storage";
 import { cn, uid } from "@/lib/utils";
+import { decodeParamsToResult } from "@/lib/share";
 
 const SPIN_DURATION_MS = 2700;
 const MIN_QUEUE_SIZE = 5;
@@ -77,6 +90,21 @@ export default function HomePage() {
     document.documentElement.setAttribute("data-theme", settings.theme);
   }, [settings.theme]);
 
+  // On first mount, if URL has share params, hydrate the result panel.
+  // Runs once — the param read happens client-side so SSR is unaffected.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (!params.get("l")) return;
+    const shared = decodeParamsToResult(params);
+    if (!shared) return;
+    setCurrentResult(shared);
+    setMode(shared.kind === "challenge" ? "challenge" : "hero");
+    // Strip params so a refresh doesn't keep re-hydrating
+    window.history.replaceState(null, "", window.location.pathname);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     let mounted = true;
     let finished = false;
@@ -109,6 +137,20 @@ export default function HomePage() {
   const [currentResult, setCurrentResult] = useState<SpinResult | null>(null);
   const [savedFlash, setSavedFlash] = useState(false);
   const lastHeroIdRef = useRef<string | null>(null);
+  /** Hero IDs the user has pinned — preserved across "Spin Again". */
+  const [lockedIds, setLockedIds] = useState<Set<string>>(new Set());
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [patchesOpen, setPatchesOpen] = useState(false);
+
+  const toggleLock = (heroId: string) => {
+    setLockedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(heroId)) next.delete(heroId);
+      else next.add(heroId);
+      return next;
+    });
+  };
+  const clearLocks = () => setLockedIds(new Set());
 
   const heroPool = useMemo(
     () => HEROES.filter((hero) => selected[hero.id] !== false),
@@ -139,7 +181,8 @@ export default function HomePage() {
     [settings.lanePool]
   );
 
-  const canSpinHero = heroPool.length > 0;
+  const HERO_WHEEL_LINEUP_SIZE = 4;
+  const canSpinHero = heroPool.length >= HERO_WHEEL_LINEUP_SIZE;
   const canSpinChallenge =
     heroPool.length >= minimumChallengeHeroes &&
     buildPool.length > 0 &&
@@ -158,17 +201,30 @@ export default function HomePage() {
     }, SPIN_DURATION_MS);
   };
 
+  /** Heroes from currentResult.lineup that the user has pinned. */
+  const lockedPicks = useMemo(() => {
+    if (!currentResult?.lineup) return [];
+    return currentResult.lineup.filter((p) => lockedIds.has(p.hero.id));
+  }, [currentResult, lockedIds]);
+
   const spinHero = () => {
     if (!canSpinHero) return;
     runSpin(() => {
-      const hero = pickHeroes(heroPool, 1, {
+      // Only carry locks if the current result was also a hero-mode spin
+      const carry =
+        currentResult?.kind === "hero" ? lockedPicks : [];
+      const lineup = pickHeroWheelLineup(heroPool, {
+        altCount: HERO_WHEEL_LINEUP_SIZE - 1,
         avoidId: settings.avoidLast ? lastHeroIdRef.current ?? undefined : undefined,
-      })[0];
+        locked: carry,
+      });
+      const mainHero = lineup[0]?.hero;
       return {
         id: uid(),
         timestamp: Date.now(),
         kind: "hero",
-        hero,
+        hero: mainHero,
+        lineup,
       };
     });
   };
@@ -176,9 +232,12 @@ export default function HomePage() {
   const spinChallenge = () => {
     if (!canSpinChallenge) return;
     runSpin(() => {
+      const carry =
+        currentResult?.kind === "challenge" ? lockedPicks : [];
       const lineup = pickQueueLineup(heroPool, {
         count: requestedQueueCount,
         avoidId: settings.avoidLast ? lastHeroIdRef.current ?? undefined : undefined,
+        locked: carry,
       });
       const anchorHero =
         lineup.find((pick) => pick.queuePriority === "double")?.hero ??
@@ -193,7 +252,7 @@ export default function HomePage() {
         lineup,
         buildMode,
         lane,
-        publicBuildNumber: pickRandomBuildNumber(1, 10),
+        publicBuildNumber: pickRandomBuildNumber(1, settings.publicBuildMax ?? 10),
       };
     });
   };
@@ -220,7 +279,8 @@ export default function HomePage() {
 
   const saveResult = () => {
     if (!currentResult) return;
-    setHistory([currentResult, ...history.filter((h) => h.id !== currentResult.id)].slice(0, 10));
+    // Keep up to 50 saved spins
+    setHistory([currentResult, ...history.filter((h) => h.id !== currentResult.id)].slice(0, 50));
     setSavedFlash(true);
   };
 
@@ -228,6 +288,7 @@ export default function HomePage() {
 
   const changeMode = (nextMode: Mode) => {
     setMode(nextMode);
+    clearLocks();
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -256,9 +317,22 @@ export default function HomePage() {
             <Logo />
           </Link>
           <ModeTabs current={mode} onChange={changeMode} />
-          <div className="hidden lg:flex items-center gap-2 text-[10px] uppercase tracking-[0.32em] text-white/40">
-            <span className="inline-block h-1.5 w-1.5 rounded-full bg-gold-300 shadow-[0_0_8px_rgba(220,174,58,0.7)]" />
-            Live
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => setPatchesOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-[11px] font-medium text-white/80 transition-colors hover:border-gold-300/35 hover:bg-gold-300/10 hover:text-gold-100"
+              title="Latest Deadlock patches"
+            >
+              <span className="relative flex h-1.5 w-1.5">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-gold-300/70" />
+                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-gold-300" />
+              </span>
+              <span className="hidden sm:inline">Patch notes</span>
+            </button>
+            <div className="hidden lg:flex items-center gap-2 text-[10px] uppercase tracking-[0.32em] text-white/40">
+              <span className="inline-block h-1.5 w-1.5 rounded-full bg-gold-300 shadow-[0_0_8px_rgba(220,174,58,0.7)]" />
+              Live
+            </div>
           </div>
         </div>
       </motion.header>
@@ -332,6 +406,8 @@ export default function HomePage() {
               onSpinAgain={onSpinAgain}
               onSave={saveResult}
               saved={savedFlash}
+              lockedIds={lockedIds}
+              onToggleLock={toggleLock}
             />
           )}
           {mode === "hero" && (
@@ -341,10 +417,13 @@ export default function HomePage() {
               currentResult={currentResult}
               onSpin={spinHero}
               canSpin={canSpinHero}
-              minSelected={1}
+              minSelected={HERO_WHEEL_LINEUP_SIZE}
               onSpinAgain={onSpinAgain}
               onSave={saveResult}
               saved={savedFlash}
+              lineupSize={HERO_WHEEL_LINEUP_SIZE}
+              lockedIds={lockedIds}
+              onToggleLock={toggleLock}
             />
           )}
           {mode === "build" && (
@@ -392,17 +471,18 @@ export default function HomePage() {
             />
           )}
           {mode === "settings" && (
-            <SettingsPanel settings={settings} onChange={setSettings} />
+            <SettingsPanel settings={settings} onChangeAction={setSettings} />
           )}
         </motion.section>
 
         {/* Hero pool grid (visible on hero/challenge modes) */}
         {hydrated && (mode === "challenge" || mode === "hero") && (
           <motion.section
+            id="hero-pool-grid"
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5, ease: [0.2, 0.8, 0.2, 1], delay: 0.18 }}
-            className="mt-10"
+            className="mt-10 scroll-mt-24"
           >
             <HeroGrid
               selected={selected}
@@ -414,6 +494,20 @@ export default function HomePage() {
           </motion.section>
         )}
 
+        {/* Daily Challenge */}
+        {hydrated && mode !== "settings" && (
+          <div className="mt-8">
+            <DailyChallengePanel
+              onLoadAction={(daily) => {
+                setCurrentResult(daily);
+                setMode("challenge");
+                clearLocks();
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+            />
+          </div>
+        )}
+
         {/* Recent results */}
         {hydrated && mode !== "settings" && (
           <motion.section
@@ -422,10 +516,29 @@ export default function HomePage() {
             transition={{ duration: 0.5, ease: [0.2, 0.8, 0.2, 1], delay: 0.26 }}
             className="mt-8"
           >
-            <RecentResults history={history} onClear={clearHistory} />
+            <RecentResults
+              history={history}
+              onClearAction={clearHistory}
+              onViewAllAction={() => setHistoryOpen(true)}
+            />
           </motion.section>
         )}
       </motion.main>
+
+      <HistoryModal
+        open={historyOpen}
+        history={history}
+        onCloseAction={() => setHistoryOpen(false)}
+        onClearAction={() => {
+          clearHistory();
+          setHistoryOpen(false);
+        }}
+      />
+
+      <PatchesModal
+        open={patchesOpen}
+        onCloseAction={() => setPatchesOpen(false)}
+      />
 
       <motion.footer
         initial={false}
@@ -519,6 +632,8 @@ function FullChallengeMode(props: {
   onSpinAgain: () => void;
   onSave: () => void;
   saved: boolean;
+  lockedIds: Set<string>;
+  onToggleLock: (heroId: string) => void;
 }) {
   const {
     spinning,
@@ -537,6 +652,8 @@ function FullChallengeMode(props: {
     onSpinAgain,
     onSave,
     saved,
+    lockedIds,
+    onToggleLock,
   } = props;
 
   // build number candidates
@@ -640,9 +757,10 @@ function FullChallengeMode(props: {
             size="xl"
           />
           {!canSpin && (
-            <p className="text-[11px] text-rose-300/80">
-              Enable at least {minSelected} heroes to spin.
-            </p>
+            <SpinDisabledHint
+              haveCount={selectedCount}
+              needCount={minSelected}
+            />
           )}
         </div>
       </div>
@@ -655,10 +773,12 @@ function FullChallengeMode(props: {
               ? currentResult
               : null
           }
-          onSpinAgain={onSpinAgain}
-          onSave={onSave}
+          onSpinAgainAction={onSpinAgain}
+          onSaveAction={onSave}
           saved={saved}
           variant="challenge"
+          lockedIds={lockedIds}
+          onToggleLockAction={onToggleLock}
         />
       </div>
     </div>
@@ -836,12 +956,34 @@ function HeroOnlyMode(props: {
   onSpinAgain: () => void;
   onSave: () => void;
   saved: boolean;
+  lineupSize: number;
+  lockedIds: Set<string>;
+  onToggleLock: (heroId: string) => void;
 }) {
-  const { spinning, heroPool, currentResult, onSpin, canSpin, minSelected, onSpinAgain, onSave, saved } = props;
-  const finalHero = currentResult?.kind === "hero" ? currentResult.hero ?? null : null;
+  const {
+    spinning,
+    heroPool,
+    currentResult,
+    onSpin,
+    canSpin,
+    minSelected,
+    lockedIds,
+    onToggleLock,
+    onSpinAgain,
+    onSave,
+    saved,
+    lineupSize,
+  } = props;
+  const isHeroResult = currentResult?.kind === "hero";
+  const finalHero = isHeroResult ? currentResult?.hero ?? null : null;
+  const lineup = isHeroResult ? currentResult?.lineup ?? [] : [];
+  const mainPick = lineup.find((p) => p.queuePriority === "double") ?? lineup[0] ?? null;
+  const alternates = lineup.filter((p) => p !== mainPick);
+  const altCount = lineupSize - 1;
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1.1fr,1fr]">
+      {/* LEFT: wheel + spin */}
       <div className="glass-strong relative overflow-hidden rounded-3xl p-6 shadow-panel">
         <div className="mb-2 flex items-center gap-2 text-[10px] uppercase tracking-[0.32em] text-white/55">
           <Disc3 className="h-3 w-3" />
@@ -849,7 +991,9 @@ function HeroOnlyMode(props: {
         </div>
         <h2 className="font-display text-2xl text-white">Spin a Hero</h2>
         <p className="text-xs text-white/55">
-          Just a hero from your enabled pool.
+          Locks one <span className="text-gold-200">2x priority</span> main pick
+          plus {altCount} backup heroes at{" "}
+          <span className="text-amber-200">1x priority</span> for your queue.
         </p>
 
         <div className="mt-4 flex items-center justify-center">
@@ -870,20 +1014,159 @@ function HeroOnlyMode(props: {
             size="lg"
           />
           {!canSpin && (
-            <p className="text-[11px] text-rose-300/80">
-              Enable at least {minSelected} hero to spin.
-            </p>
+            <SpinDisabledHint haveCount={heroPool.length} needCount={minSelected} />
           )}
         </div>
       </div>
 
-      <ResultCard
-        result={currentResult && currentResult.kind === "hero" && !spinning ? currentResult : null}
-        onSpinAgain={onSpinAgain}
-        onSave={onSave}
-        saved={saved}
-        variant="hero"
+      {/* RIGHT: alternates panel */}
+      <HeroWheelAltsPanel
+        spinning={spinning}
+        heroPool={heroPool}
+        alternates={alternates}
+        altCount={altCount}
+        hasResult={!!isHeroResult && !spinning && lineup.length > 0}
       />
+
+      {/* FULL-WIDTH: result card spans both columns underneath */}
+      <div className="lg:col-span-2">
+        <ResultCard
+          result={isHeroResult && !spinning ? currentResult : null}
+          onSpinAgainAction={onSpinAgain}
+          onSaveAction={onSave}
+          saved={saved}
+          variant="hero"
+          lockedIds={lockedIds}
+          onToggleLockAction={onToggleLock}
+        />
+      </div>
+    </div>
+  );
+}
+
+function HeroWheelAltsPanel({
+  spinning,
+  heroPool,
+  alternates,
+  altCount,
+  hasResult,
+}: {
+  spinning: boolean;
+  heroPool: typeof HEROES;
+  alternates: { hero: (typeof HEROES)[number]; queuePriority: "double" | "priority" | "selected" }[];
+  altCount: number;
+  hasResult: boolean;
+}) {
+  const slots = Array.from({ length: altCount });
+  return (
+    <div className="glass-strong relative overflow-hidden rounded-3xl p-6 shadow-panel">
+      <div className="mb-2 flex items-center gap-2 text-[10px] uppercase tracking-[0.32em] text-amber-200/85">
+        <Sparkles className="h-3 w-3" />
+        Queue Alternates · 1x priority
+      </div>
+      <h2 className="font-display text-2xl text-white">Backup picks</h2>
+      <p className="text-xs text-white/55">
+        Add these {altCount} heroes to your queue at 1x priority alongside the main 2x pick.
+      </p>
+
+      <div className="mt-5 space-y-2.5">
+        {slots.map((_, i) => {
+          const pick = alternates[i];
+          return (
+            <AltSlot
+              key={i}
+              index={i + 2}
+              pick={pick}
+              spinning={spinning}
+              pool={heroPool}
+              ready={hasResult}
+            />
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function AltSlot({
+  index,
+  pick,
+  spinning,
+  pool,
+  ready,
+}: {
+  index: number;
+  pick: { hero: (typeof HEROES)[number]; queuePriority: "double" | "priority" | "selected" } | undefined;
+  spinning: boolean;
+  pool: typeof HEROES;
+  ready: boolean;
+}) {
+  const [flashHeroId, setFlashHeroId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!spinning || pool.length === 0) {
+      setFlashHeroId(null);
+      return;
+    }
+    let cancelled = false;
+    let interval = 90 + index * 35; // cascade stagger
+    const tick = () => {
+      if (cancelled) return;
+      const idx = Math.floor(Math.random() * pool.length);
+      setFlashHeroId(pool[idx].id);
+      interval = Math.min(260, interval * 1.05);
+      window.setTimeout(tick, interval);
+    };
+    tick();
+    return () => {
+      cancelled = true;
+    };
+  }, [spinning, pool, index]);
+
+  const heroForRender = ready && pick ? pick.hero : flashHeroId
+    ? pool.find((h) => h.id === flashHeroId) ?? null
+    : null;
+
+  return (
+    <div
+      className={cn(
+        "flex items-center gap-3 rounded-2xl border bg-white/[0.03] p-2.5 transition-colors",
+        ready
+          ? "border-amber-300/35"
+          : spinning
+          ? "border-white/15"
+          : "border-white/10"
+      )}
+    >
+      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.05] text-[11px] font-bold text-white/65">
+        {index}
+      </div>
+      {heroForRender ? (
+        <>
+          <HeroPortrait hero={heroForRender} size="sm" />
+          <div className="min-w-0 flex-1">
+            <div className="line-clamp-1 font-display text-lg leading-tight text-white">
+              {heroForRender.name}
+            </div>
+            <div className="mt-1 inline-flex items-center gap-1 text-[10px] uppercase tracking-[0.24em] text-amber-200/85">
+              <span aria-hidden="true">★</span>
+              1x Priority
+            </div>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="h-14 w-14 rounded-2xl border border-dashed border-white/10 bg-white/[0.015]" />
+          <div className="min-w-0 flex-1">
+            <div className="font-display text-lg leading-tight text-white/40">
+              Awaiting spin
+            </div>
+            <div className="mt-1 text-[10px] uppercase tracking-[0.24em] text-white/35">
+              1x Priority slot
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -959,6 +1242,39 @@ function SingleReelMode<T>(props: {
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+function SpinDisabledHint({
+  haveCount,
+  needCount,
+}: {
+  haveCount: number;
+  needCount: number;
+}) {
+  const missing = Math.max(0, needCount - haveCount);
+  const scrollToPool = () => {
+    if (typeof document === "undefined") return;
+    const grid = document.getElementById("hero-pool-grid");
+    grid?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  return (
+    <div className="mt-1 flex items-center gap-2 rounded-xl border border-rose-400/30 bg-rose-500/[0.08] px-3 py-2 text-[11px] text-rose-100">
+      <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-300" />
+      <span>
+        Need <strong className="font-semibold">{needCount}</strong> enabled heroes
+        — you have <strong className="font-semibold">{haveCount}</strong>{" "}
+        {missing > 0 && (
+          <span className="text-rose-200/85">({missing} more)</span>
+        )}
+      </span>
+      <button
+        onClick={scrollToPool}
+        className="ml-1 rounded-md border border-rose-300/40 bg-rose-300/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-rose-50 hover:bg-rose-300/20"
+      >
+        Open pool
+      </button>
     </div>
   );
 }

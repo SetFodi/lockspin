@@ -15,12 +15,23 @@ const cinzel = Cinzel({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_SITE_URL ?? "https://lockspin.app"
+  ),
   title: "Lockspin — Deadlock Challenge Generator",
   description:
     "Spin your next Deadlock run. Randomize a queue lineup, lane, build direction, and public build number.",
-  icons: {
-    icon: "/logo.png",
-    apple: "/logo.png",
+  openGraph: {
+    title: "Lockspin — Deadlock Challenge Generator",
+    description:
+      "Random queue lineup, lane, build direction, and public build number for your next Deadlock match.",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Lockspin — Deadlock Challenge Generator",
+    description:
+      "Random queue lineup, lane, build direction, and public build number for your next Deadlock match.",
   },
 };
 

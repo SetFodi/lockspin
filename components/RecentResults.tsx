@@ -1,35 +1,53 @@
 "use client";
 
 import { motion, AnimatePresence } from "framer-motion";
-import { Trash2, Sparkles } from "lucide-react";
+import { Trash2, Sparkles, History } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { SpinResult } from "@/data/types";
 
 export function RecentResults({
   history,
-  onClear,
+  onClearAction,
+  onViewAllAction,
 }: {
   history: SpinResult[];
-  onClear: () => void;
+  onClearAction: () => void;
+  onViewAllAction?: () => void;
 }) {
+  const previewCount = 6;
+  const preview = history.slice(0, previewCount);
+  const hasMore = history.length > previewCount;
   return (
     <section className="glass rounded-2xl p-5 shadow-panel">
       <div className="flex items-center justify-between">
         <div>
           <h3 className="font-display text-lg text-white">Recent Results</h3>
           <p className="mt-0.5 text-xs text-white/55">
-            Last 10 saved spins.
+            {history.length === 0
+              ? "Saved spins will live here."
+              : `Showing ${preview.length} of ${history.length} saved · up to 50 retained.`}
           </p>
         </div>
-        {history.length > 0 && (
-          <button
-            onClick={onClear}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] text-white/70 hover:bg-white/[0.07]"
-          >
-            <Trash2 className="h-3 w-3" />
-            Clear
-          </button>
-        )}
+        <div className="flex items-center gap-1.5">
+          {hasMore && onViewAllAction && (
+            <button
+              onClick={onViewAllAction}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-gold-300/40 bg-gold-300/10 px-2.5 py-1 text-[11px] font-semibold text-gold-100 hover:bg-gold-300/20"
+            >
+              <History className="h-3 w-3" />
+              View all ({history.length})
+            </button>
+          )}
+          {history.length > 0 && (
+            <button
+              onClick={onClearAction}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] text-white/70 hover:bg-white/[0.07]"
+            >
+              <Trash2 className="h-3 w-3" />
+              Clear
+            </button>
+          )}
+        </div>
       </div>
 
       {history.length === 0 ? (
@@ -42,7 +60,7 @@ export function RecentResults({
       ) : (
         <ul className="mt-4 space-y-2">
           <AnimatePresence initial={false}>
-            {history.map((r) => (
+            {preview.map((r) => (
               <motion.li
                 key={r.id}
                 initial={{ opacity: 0, x: -8 }}
@@ -100,7 +118,18 @@ function summarize(r: SpinResult) {
       .join(", ");
     return `${lineup.length || "Queue"} heroes • 2x: ${doubleNames || "—"} • ${r.buildMode.name} • ${r.lane.name} • #${r.publicBuildNumber}`;
   }
-  if (r.kind === "hero" && r.hero) return `Hero: ${r.hero.name}`;
+  if (r.kind === "hero" && r.hero) {
+    const lineup = r.lineup ?? [];
+    if (lineup.length > 1) {
+      const main = lineup.find((p) => p.queuePriority === "double") ?? lineup[0];
+      const alts = lineup
+        .filter((p) => p !== main)
+        .map((p) => p.hero.name)
+        .join(", ");
+      return `${main.hero.name} (2x) • Backups: ${alts}`;
+    }
+    return `Hero: ${r.hero.name}`;
+  }
   if (r.kind === "build" && r.buildMode) return `Build: ${r.buildMode.name}`;
   if (r.kind === "lane" && r.lane) return `Lane: ${r.lane.name}`;
   return "—";

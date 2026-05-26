@@ -13,23 +13,24 @@ export type ThemeId = "midnight" | "gold" | "purple";
 export type Settings = {
   minSelected: number;
   avoidLast: boolean;
-  weighted: boolean;
   queueSize: QueueSize;
   customQueueSize: number;
   buildPool: string[]; // build mode ids
   lanePool: string[]; // lane ids
   theme: ThemeId;
+  /** Max for the Public Build # roll (1..N). Default 10. */
+  publicBuildMax: 10 | 20;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
   minSelected: 5,
   avoidLast: true,
-  weighted: true,
   queueSize: 5,
   customQueueSize: 15,
   buildPool: BUILD_MODES.map((b) => b.id),
   lanePool: LANES.map((l) => l.id),
   theme: "midnight",
+  publicBuildMax: 10,
 };
 
 export type SelectedMap = Record<string, boolean>;
