@@ -32,7 +32,8 @@ export function Logo({
     <div
       className={cn(
         "relative shrink-0 overflow-hidden",
-        "h-[2.6rem] w-[150px] sm:h-[3.25rem] sm:w-[195px] lg:w-[215px]",
+        // Mobile: compact wordmark width that still shows the icon + LOCKSPIN
+        "h-[2.4rem] w-[122px] sm:h-[3.25rem] sm:w-[195px] lg:w-[215px]",
         className
       )}
     >
@@ -41,7 +42,7 @@ export function Logo({
         alt="Lockspin Deadlock Wheel"
         className={cn(
           "absolute left-1/2 top-1/2 max-w-none -translate-x-1/2 -translate-y-1/2 object-contain drop-shadow-[0_0_24px_rgba(220,174,58,0.22)]",
-          "h-[6.35rem] sm:h-[8.1rem]"
+          "h-[5.6rem] sm:h-[8.1rem]"
         )}
       />
     </div>

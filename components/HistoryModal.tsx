@@ -50,7 +50,7 @@ export function HistoryModal({
             animate={{ y: 0, opacity: 1, scale: 1 }}
             exit={{ y: 18, opacity: 0, scale: 0.99 }}
             transition={{ duration: 0.25, ease: [0.2, 0.8, 0.2, 1] }}
-            className="glass-strong relative mx-2 my-2 flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-white/10 shadow-panel sm:my-0"
+            className="glass-strong relative flex max-h-[90vh] w-[calc(100%-1rem)] max-w-3xl flex-col overflow-hidden rounded-3xl border border-white/10 shadow-panel my-2 sm:my-0"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}

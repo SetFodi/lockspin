@@ -12,13 +12,13 @@ import { shuffle } from "@/lib/random";
 
 export function HeroGrid({
   selected,
-  onChange,
+  onChangeAction,
   minSelected,
   queueSize,
   customQueueSize,
 }: {
   selected: SelectedMap;
-  onChange: (next: SelectedMap) => void;
+  onChangeAction: (next: SelectedMap) => void;
   minSelected: number;
   queueSize: QueueSize;
   customQueueSize: number;
@@ -48,12 +48,12 @@ export function HeroGrid({
   const setAll = () => {
     const next: SelectedMap = {};
     HEROES.forEach((h) => (next[h.id] = true));
-    onChange(next);
+    onChangeAction(next);
   };
   const clearAll = () => {
     const next: SelectedMap = {};
     HEROES.forEach((h) => (next[h.id] = false));
-    onChange(next);
+    onChangeAction(next);
   };
   const randomQueue = () => {
     const picks = new Set(
@@ -63,14 +63,14 @@ export function HeroGrid({
     );
     const next: SelectedMap = {};
     HEROES.forEach((h) => (next[h.id] = picks.has(h.id)));
-    onChange(next);
+    onChangeAction(next);
   };
 
   const toggleHero = (heroId: string) => {
     const copy: SelectedMap = {};
     HEROES.forEach((hero) => (copy[hero.id] = isEnabled(hero.id)));
     copy[heroId] = !isEnabled(heroId);
-    onChange(copy);
+    onChangeAction(copy);
   };
 
   return (
@@ -220,7 +220,7 @@ function ActionButton({
     <button
       onClick={onClick}
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors",
+        "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors",
         accent
           ? "border-gold-400/40 bg-gold-400/10 text-gold-100 hover:bg-gold-400/20"
           : "border-white/10 bg-white/[0.03] text-white/80 hover:bg-white/[0.07]"

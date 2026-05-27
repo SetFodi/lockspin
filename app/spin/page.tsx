@@ -321,11 +321,11 @@ export default function HomePage() {
         transition={{ duration: 0.55, ease: [0.2, 0.8, 0.2, 1] }}
         className="sticky top-0 z-40 border-b border-white/5 bg-noir-950/60 backdrop-blur-xl"
       >
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 lg:px-8">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-3 sm:px-4 sm:py-4 lg:px-8">
           <Link href="/" aria-label="Back to Lockspin landing">
             <Logo />
           </Link>
-          <ModeTabs current={mode} onChange={changeMode} />
+          <ModeTabs current={mode} onChangeAction={changeMode} />
           <button
             onClick={() => setPatchesOpen(true)}
             className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-[11px] font-medium text-white/80 transition-colors hover:border-gold-300/35 hover:bg-gold-300/10 hover:text-gold-100"
@@ -356,7 +356,7 @@ export default function HomePage() {
             initial={false}
             animate={booting ? { opacity: 0, y: 12 } : { opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.12 }}
-            className="font-display text-4xl leading-tight text-white sm:text-5xl"
+            className="font-display text-[2rem] leading-tight text-white sm:text-5xl"
           >
             Spin your next{" "}
             <span className="bg-gradient-to-br from-gold-300 via-gold-500 to-plum-400 bg-clip-text text-transparent">
@@ -489,7 +489,7 @@ export default function HomePage() {
           >
             <HeroGrid
               selected={selected}
-              onChange={setSelected}
+              onChangeAction={setSelected}
               minSelected={minSelected}
               queueSize={queueSize}
               customQueueSize={customQueueSize}

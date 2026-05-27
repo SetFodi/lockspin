@@ -16,14 +16,14 @@ export const MODES: { id: Mode; label: string; icon: React.ComponentType<{ class
 
 export function ModeTabs({
   current,
-  onChange,
+  onChangeAction,
 }: {
   current: Mode;
-  onChange: (m: Mode) => void;
+  onChangeAction: (m: Mode) => void;
 }) {
   return (
     <nav className="relative">
-      <ul className="flex items-center gap-1 rounded-2xl glass p-1.5 shadow-panel">
+      <ul className="flex items-center gap-0.5 rounded-2xl glass p-1 shadow-panel sm:gap-1 sm:p-1.5">
         {MODES.map((m) => {
           const Icon = m.icon;
           const active = current === m.id;
@@ -32,9 +32,12 @@ export function ModeTabs({
               <motion.button
                 whileHover={{ y: -1 }}
                 whileTap={{ scale: 0.97 }}
-                onClick={() => onChange(m.id)}
+                onClick={() => onChangeAction(m.id)}
+                aria-label={m.label}
                 className={cn(
-                  "relative z-10 flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium transition-colors",
+                  "relative z-10 flex items-center gap-2 rounded-xl text-sm font-medium transition-colors",
+                  // Tighter padding on mobile (icon-only), full padding on sm+
+                  "px-2 py-1.5 sm:px-3.5 sm:py-2",
                   active
                     ? "text-white"
                     : "text-white/55 hover:text-white/90",
