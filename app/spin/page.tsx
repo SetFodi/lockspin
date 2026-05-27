@@ -326,23 +326,17 @@ export default function HomePage() {
             <Logo />
           </Link>
           <ModeTabs current={mode} onChange={changeMode} />
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => setPatchesOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-[11px] font-medium text-white/80 transition-colors hover:border-gold-300/35 hover:bg-gold-300/10 hover:text-gold-100"
-              title="Latest Deadlock patches"
-            >
-              <span className="relative flex h-1.5 w-1.5">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-gold-300/70" />
-                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-gold-300" />
-              </span>
-              <span className="hidden sm:inline">Patch notes</span>
-            </button>
-            <div className="hidden lg:flex items-center gap-2 text-[10px] uppercase tracking-[0.32em] text-white/40">
-              <span className="inline-block h-1.5 w-1.5 rounded-full bg-gold-300 shadow-[0_0_8px_rgba(220,174,58,0.7)]" />
-              Live
-            </div>
-          </div>
+          <button
+            onClick={() => setPatchesOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-[11px] font-medium text-white/80 transition-colors hover:border-gold-300/35 hover:bg-gold-300/10 hover:text-gold-100"
+            title="Latest Deadlock patches"
+          >
+            <span className="relative flex h-1.5 w-1.5">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-gold-300/70" />
+              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-gold-300" />
+            </span>
+            <span className="hidden sm:inline">Patch notes</span>
+          </button>
         </div>
       </motion.header>
 
